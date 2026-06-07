@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AR Virtual Try-On | Retail Fashion</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/ar.js@2.2.2/aframe/aframe.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/aframe-ar@0.0.2/aframe-ar.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+        }
+
+        #arContainer {
+            width: 100vw;
+            height: 100vh;
+            position: relative;
+        }
+
+        .ui-overlay {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: rgba(0, 0, 0, 0.7);
+            color: white;
+            padding: 20px;
+            border-radius: 10px;
+            font-size: 14px;
+            max-width: 300px;
+            z-index: 100;
+        }
+
+        .controls {
+            position: absolute;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 15px;
+            z-index: 100;
+        }
+
+        .btn {
+            background: #FF6B6B;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 25px;
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 14px;
+            transition: all 0.3s;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
+        }
+
+        .btn:hover {
+            background: #FF5252;
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+        }
+
+        .btn.secondary {
+            background: #4ECDC4;
+        }
+
+        .btn.secondary:hover {
+            background: #45B7AA;
+        }
+
+        .status {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: rgba(76, 205, 196, 0.9);
+            color: white;
+            padding: 12px 20px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: bold;
+        }
+
+        .status.waiting {
+            background: rgba(255, 107, 107, 0.9);
+        }
+
+        .marker-hint {
+            position: absolute;
+            bottom: 100px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 0, 0, 0.8);
+            color: #4ECDC4;
+            padding: 15px 25px;
+            border-radius: 10px;
+            text-align: center;
+            font-size: 12px;
+            max-width: 80%;
+        }
+
+        a-scene {
+            width: 100%;
+            height: 100%;
+        }
+    </style>
+</head>
+<body>
+    <a-scene embedded arjs="sourceType: webcam; debugUIEnabled: false;" vr-mode-ui="enabled: false;">
+        <!-- Camera -->
+        <a-camera position="0 1.6 0" look-controls wasd-controls></a-camera>
+
+        <!-- Hiro Marker Detection -->
+        <a-marker preset="hiro" id="marker">
+            <!-- Avatar (Simple cone for now, replace with GLTF model) -->
+            <a-cylinder id="avatar-body" position="0 0.5 0" radius="0.3" height="1" color="#FFB6C1" shadow></a-cylinder>
+            
+            <!-- Head -->
+            <a-sphere id="avatar-head" position="0 1.3 0" radius="0.25" color="#FDBCB4" shadow></a-sphere>
+
+            <!-- Clothes: Shirt -->
+            <a-box id="shirt" position="0 0.6 0" width="0.7" height="0.6" depth="0.2" color="#FF6B6B" opacity="0.9" shadow></a-box>
+
+            <!-- Clothes: Pants -->
+            <a-box id="pants" position="0 0.1 0" width="0.6" height="0.6" depth="0.2" color="#1A535C" opacity="0.9" shadow></a-box>
+
+            <!-- Hat accessory -->
+            <a-cone id="hat" position="0 1.65 0" radius="0.3" height="0.3" color="#FFD700" shadow></a-cone>
+
+            <!-- Light for better visibility -->
+            <a-light type="directional" color="#FFF" intensity="1" position="5 10 7"></a-light>
+        </a-marker>
+
+        <!-- Fallback plane if marker not detected -->
+        <a-plane position="0 0 -4" rotation="-90 0 0" width="4" height="3" color="#34495e"></a-plane>
+        <a-sky color="#87CEEB"></a-sky>
+    </a-scene>
+
+    <!-- UI Overlay -->
+    <div class="ui-overlay">
+        <h3>👕 AR Try-On Experience</h3>
+        <p>📍 Point at the <strong>Hiro Marker</strong> below to see clothes in AR!</p>
+        <p style="margin-top: 10px; font-size: 12px; color: #bbb;">Select different outfits using buttons below.</p>
+    </div>
+
+    <div class="status waiting" id="status">🔍 Scanning for Marker...</div>
+
+    <div class="marker-hint">
+        📱 Print or display this pattern to see AR in action<br>
+        <a href="https://raw.githubusercontent.com/jeromeetienne/AR.js/master/data/images/HIRO.jpg" target="_blank" style="color: #4ECDC4;">← Download Hiro Marker</a>
+    </div>
+
+    <!-- Controls -->
+    <div class="controls">
+        <button class="btn" onclick="changeOutfit('casual')">👕 Casual</button>
+        <button class="btn secondary" onclick="changeOutfit('formal')">🤵 Formal</button>
+        <button class="btn" onclick="changeOutfit('sports')">⚽ Sports</button>
+        <button class="btn secondary" onclick="changeOutfit('party')">🎉 Party</button>
+    </div>
+
+    <script>
+        const outfits = {
+            casual: {
+                shirt: { color: '#FF6B6B', width: 0.7, height: 0.6 },
+                pants: { color: '#1A535C', width: 0.6, height: 0.6 },
+                hat: { color: '#FFD700', visible: false }
+            },
+            formal: {
+                shirt: { color: '#000000', width: 0.75, height: 0.7 },
+                pants: { color: '#2C3E50', width: 0.65, height: 0.65 },
+                hat: { color: '#333333', visible: true }
+            },
+            sports: {
+                shirt: { color: '#FF4500', width: 0.65, height: 0.5 },
+                pants: { color: '#FFFFFF', width: 0.55, height: 0.55 },
+                hat: { color: '#FF4500', visible: true }
+            },
+            party: {
+                shirt: { color: '#FF1493', width: 0.8, height: 0.65 },
+                pants: { color: '#FFD700', width: 0.7, height: 0.6 },
+                hat: { color: '#FF1493', visible: true }
+            }
+        };
+
+        function changeOutfit(outfitName) {
+            const outfit = outfits[outfitName];
+            
+            // Update shirt
+            const shirt = document.getElementById('shirt');
+            shirt.setAttribute('color', outfit.shirt.color);
+            shirt.setAttribute('width', outfit.shirt.width);
+            shirt.setAttribute('height', outfit.shirt.height);
+
+            // Update pants
+            const pants = document.getElementById('pants');
+            pants.setAttribute('color', outfit.pants.color);
+            pants.setAttribute('width', outfit.pants.width);
+            pants.setAttribute('height', outfit.pants.height);
+
+            // Update hat
+            const hat = document.getElementById('hat');
+            hat.setAttribute('visible', outfit.hat.visible);
+
+            console.log(`✨ Changed outfit to: ${outfitName}`);
+        }
+
+        // Marker detection feedback
+        const marker = document.getElementById('marker');
+        const status = document.getElementById('status');
+
+        marker.addEventListener('markerFound', () => {
+            status.textContent = '✅ Marker Detected! Try different outfits.';
+            status.classList.remove('waiting');
+        });
+
+        marker.addEventListener('markerLost', () => {
+            status.textContent = '🔍 Scanning for Marker...';
+            status.classList.add('waiting');
+        });
+
+        // Initialize with casual outfit
+        changeOutfit('casual');
+    </script>
+</body>
+</html>
